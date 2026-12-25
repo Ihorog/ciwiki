@@ -1,0 +1,44 @@
+name: Ci isolated CodeQL verification
+on:
+  push:
+    branches: ['ci/verify-227']
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5c00f9157dbaef0128f71b67b217860fa4055f10
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          upload: never
+          output: codeql-results
+      - name: Summarize SARIF findings
+        run: |
+          python3 - <<'PY'
+          import pathlib, json, collections
+          paths = list(pathlib.Path('codeql-results').rglob('*.sarif'))
+          if not paths:
+              raise SystemExit('No SARIF produced')
+          counts = collections.Counter()
+          for path in paths:
+              for run in json.loads(path.read_text()).get('runs', []):
+                  for result in run.get('results', []):
+                      counts[result.get('level', 'unspecified')] += 1
+          print('SARIF files:', len(paths))
+          print('Findings by level:', dict(counts))
+          PY
